@@ -2,7 +2,161 @@
 # Fresh Ubuntu 24.04 nodes only. Run the checksum-verified copy shown by the control plane.
 set +ax
 set -euo pipefail
-fail() { printf 'shipkeep-install: %s\n' "$1" >&2; exit 1; }
+# At a terminal, a server added from the panel gets the look of Shipkeep: its mark, its code in a frame
+# and one line a step, while what apt and Docker say goes to log_file. A file, a pipe and TERM=dumb get
+# the same words, plain. Colors follow NO_COLOR, and other encodings than UTF-8 get ASCII signs.
+dressed='' screen=2 columns=80 log_file=/var/log/shipkeep-install.log logged='' turning='' step_name=''
+bold='' mute='' faint='' green='' amber='' red='' plain='' pill='' tick='' cross='' dot='' step_since=0
+on_screen() { [[ -t 2 ]]; }
+dress() {
+  on_screen && [[ ${TERM:-dumb} != dumb ]] || return 0
+  dressed=yes
+  read -r _ columns < <(stty size <&2 2>/dev/null) || true
+  [[ $columns =~ ^[1-9][0-9]*$ ]] || columns=80
+  tick=+ cross=x dot=- bar='|' frames='- \ | /' corners=(+ + + +) edge=-
+  if [[ ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} =~ [Uu][Tt][Ff]-?8 ]]; then
+    tick=✓ cross=✗ dot=• bar=│ frames='⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏' corners=(╭ ╮ ╰ ╯) edge=─
+  fi
+  trap still EXIT
+  [[ -z ${NO_COLOR:-} ]] || return 0
+  bold=$'\033[1m' plain=$'\033[0m' pill=$'\033[1;7m'
+  if [[ $TERM == *256color* ]]; then
+    mute=$'\033[38;5;245m' faint=$'\033[38;5;242m' green=$'\033[38;5;78m' amber=$'\033[38;5;179m' red=$'\033[38;5;203m'
+  else
+    mute=$'\033[2m' faint=$'\033[2m' green=$'\033[32m' amber=$'\033[33m' red=$'\033[31m'
+  fi
+}
+# Prints $2 in lines that fit the terminal, each after the indent $1 but the first.
+fitted() { fold -s -w "$((columns > 92 ? 86 : columns < 26 ? 20 : columns - 6))" <<<"$2" | sed "2,\$s/^/$1/"; }
+# Draws the mark, and says which panel this server is added to.
+draw_mark() {
+  [[ -n $dressed ]] || return 0
+  local a=$plain b=$faint name="${bold}S H I P K E E P$plain" what="Adding this server to ${origin#https://}" beside=''
+  # Beside the mark when it fits there, below otherwise.
+  ((30 + ${#origin} >= columns)) || [[ $edge != ─ ]] || beside=yes
+  if [[ $edge == ─ ]]; then
+    printf '\n  %s  ▄█▄\n  ▄█▀%s▄%s▀█▄%s\n  %s▀%s▄█▀█▄%s▀%s\n  %s█▀   ▀█%s\n' "$a" "$b" "$a" "${beside:+    $name}" "$a" "$b" "$a" "${beside:+    $mute$what}" "$b" "$plain"
+  fi
+  [[ -n $beside ]] || { printf '\n  %s\n  %s' "$name" "$mute" && fitted '  ' "$what"; }
+  printf '%s\n' "$plain"
+} >&"$screen"
+# Says $2, after the sign $1 and in the color $4 when the terminal is dressed, then the command $3, which
+# stays whole.
+tell() {
+  if [[ -z $dressed ]]; then
+    printf '%s%s\n' "$2" "${3:+ $3}" >&2
+    return 0
+  fi
+  # What turns only pauses: from a subshell, another one could not be stopped later.
+  if [[ -n $turning ]]; then
+    kill -STOP "$turning" 2>/dev/null || true
+    command sleep 0.02
+    printf '\r\033[2K' >&"$screen"
+  fi
+  {
+    printf '  %s%s %s' "$1" "$plain" "${4:-}"
+    fitted '    ' "$2"
+    printf '%s' "$plain"
+    [[ -z ${3:-} ]] || printf '      %s%s%s\n' "$bold" "$3" "$plain"
+  } >&"$screen"
+  [[ -z $turning ]] || kill -CONT "$turning" 2>/dev/null || true
+}
+# The same for what is worth knowing at the end, which a plain run says on its standard output.
+note() { if [[ -n $dressed ]]; then tell "$mute$dot" "$1"; else printf '%s\n' "$1"; fi; }
+# Once the log is open, the message goes there: a subshell may stop first, and say_failure shows it.
+fail() {
+  if [[ -n $dressed && -z $logged ]]; then
+    tell "$red$cross" "$1"
+  else
+    printf 'shipkeep-install: %s\n' "$1" >&2
+  fi
+  exit 1
+}
+# Runs "$@" with plain messages, for what reads them.
+undressed() { local dressed=''; "$@"; }
+# Shows $1 on the last line, after a sign that turns, until still.
+turn() {
+  [[ -n $dressed ]] || return 0
+  local since=$SECONDS
+  still
+  printf '\033[?25l' >&"$screen"
+  (
+    trap - EXIT
+    # The lock of a pairing goes with this run, not with what is drawn beside it.
+    [[ -z ${pairing_lock:-} ]] || exec {pairing_lock}>&-
+    while kill -0 "$$" 2>/dev/null; do
+      for sign in $frames; do
+        printf '\r\033[2K  %s%s%s %s  %s%s%s' "$bold" "$sign" "$plain" "${1:0:columns > 40 ? columns - 16 : 24}" "$mute" "$(took "$since")" "$plain" >&"$screen"
+        command sleep 0.12
+      done
+    done
+  ) </dev/null &
+  turning=$!
+}
+still() {
+  [[ -n $turning ]] || return 0
+  kill "$turning" 2>/dev/null || true
+  # A run stopped while tell paused it: it would wait forever for what does not run.
+  kill -CONT "$turning" 2>/dev/null || true
+  wait "$turning" 2>/dev/null || true
+  turning=''
+  printf '\r\033[2K\033[?25h' >&"$screen"
+}
+# Prints the time since $1, in SECONDS, as a person reads it.
+took() {
+  local seconds=$((SECONDS - $1))
+  if ((seconds < 60)); then printf '%d s' "$seconds"; else printf '%d min %02d s' "$((seconds / 60))" "$((seconds % 60))"; fi
+}
+# Begins the step $1 at a dressed terminal, and ends the one before; end_step ends it with the sign $1.
+begin_step() {
+  [[ -n $dressed ]] || return 0
+  [[ -z $step_name ]] || end_step "$green$tick"
+  step_name=$1 step_since=$SECONDS
+  turn "$1"
+}
+end_step() {
+  local time width=$((columns < 62 ? columns - 14 : 48))
+  [[ -n $step_name ]] || return 0
+  still
+  time=$(took "$step_since")
+  # The name first: a narrow terminal has no room for both.
+  if ((${#step_name} > width)); then
+    tell "$1" "$step_name"
+  else
+    printf '  %s%s %-*s%s%9s%s\n' "$1" "$plain" "$width" "$step_name" "$mute" "$time" "$plain" >&"$screen"
+  fi
+  step_name=''
+}
+# From here on, what the commands say goes to log_file, which root alone reads. The terminal keeps the
+# steps. Without a log it shows everything, as a plain run does.
+open_log() {
+  local log='' mask opened=''
+  [[ -n $dressed ]] || return 0
+  mask=$(umask)
+  # Made here or not at all: a link put in its place meanwhile is not followed.
+  umask 077
+  if { rm -f -- "$log_file" && set -C && exec {log}>"$log_file"; } 2>/dev/null; then opened=yes; fi
+  set +C
+  umask "$mask"
+  if [[ -z $opened ]]; then
+    dressed=''
+    return 0
+  fi
+  exec {screen}>&2 >&"$log" 2>&1
+  logged=yes
+}
+# Ends the step a failure stopped, with its message and the end of the log.
+say_failure() {
+  local said
+  [[ -n $logged ]] || return 0
+  end_step "$red$cross"
+  said=$(tail -n 1 -- "$log_file" | printable)
+  printf '\n' >&"$screen"
+  [[ $said != 'shipkeep-install: '* ]] || tell "$red$cross" "${said#shipkeep-install: }"
+  said=$(grep -v '^shipkeep-install: ' -- "$log_file" | tail -n 12 | printable | cut -c"1-$((columns > 20 ? columns - 8 : 12))") || return 0
+  tell "$mute$dot" "The end of $log_file:"
+  printf '%s\n' "    $faint$bar$plain ${said//$'\n'/$'\n'"    $faint$bar$plain "}" >&"$screen"
+}
 # Writes to $2 a keyring that holds the key with fingerprint $3 and nothing else, taken from the
 # downloaded file $1. It fails unless that file holds exactly this one key: apt trusts every key
 # of the keyring a repository names, so a second key in the download would be trusted too.
@@ -26,7 +180,7 @@ once_free() {
     apt_said=$(LC_ALL=C "$@" </dev/null 2>&1) || status=$?
     ((status)) || return 0
     [[ $apt_said == *'Could not get lock'* || $apt_said == *'lock was locked by another process'* ]] && ((SECONDS < until)) || return "$status"
-    [[ -n $told ]] || printf 'Another program installs packages on this server, often its own updates. Waiting until it is done.\n' >&2
+    [[ -n $told ]] || tell "$mute$dot" 'Another program installs packages on this server, often its own updates. Waiting until it is done.'
     told=yes
     sleep "${lock_pause:-3}"
   done
@@ -509,7 +663,7 @@ mesh_port=51820
 # Says what the private network needs from the network around the server, which the installer
 # cannot open: a cloud firewall or a router.
 mesh_note() {
-  printf 'The private network between servers uses UDP %s: if this server has a public address, let UDP %s in from your other servers.\n' "$mesh_port" "$mesh_port"
+  note "The private network between servers uses UDP $mesh_port: if this server has a public address, let UDP $mesh_port in from your other servers."
 }
 # Prints which installer wrote the server agent's unit $1: legacy (0.1.0-alpha.3 or earlier) or
 # current. Any other text fails: a unit changed by hand is reconciled by hand, never overwritten.
@@ -827,9 +981,10 @@ prepare_builder() {
   install -m 0644 "$1/shipkeep-build.service" /etc/systemd/system/shipkeep-build.service
   systemctl daemon-reload
 }
-# The builds' filesystem (#548): a fixed-size ext4 image, loop-mounted where the builder keeps its
-# state and the agent its Railpack copies, so that a build that fills it fails without touching the
-# disk of the applications and the control plane.
+# The builds' filesystem (#548): an ext4 image of a fixed size, loop-mounted where the builder keeps
+# its state and the agent its Railpack copies, so that builds never hold more than that. It takes the
+# server's disk as builds write, and gives it back as their cache goes; the agent starts no build, and
+# stops one, when that disk has no room left for it (agent/internal/builddisk).
 build_disk_image=/var/lib/shipkeep-build.img
 build_disk_mount=/var/lib/shipkeep-build
 # Its size in GiB: $2 when given (5 to 4096), else a fifth of the filesystem of /var/lib, whose size
@@ -855,17 +1010,18 @@ Description=Shipkeep builds' filesystem
 What=$build_disk_image
 Where=$build_disk_mount
 Type=ext4
-Options=loop,nodev,noatime,nodiscard
+Options=loop,nodev,noatime,discard
 [Install]
 WantedBy=local-fs.target
 UNIT
 }
 # Sets build_disk_size to the size in GiB of the builds' filesystem this run makes: $1 when given,
-# else the default. Nothing when it makes none: one exists, whatever its size, or the operator
-# mounted one there before the first run. Refuses when /var/lib cannot hold it and 5 GiB more. It
-# only reads, so that a refusal comes before the first change and leaves the machine as it was.
+# else the default, or what /var/lib can hold beside 5 GiB when that is less, 5 GiB at least. Nothing
+# when it makes none: one exists, whatever its size, or the operator mounted one there before the
+# first run. Refuses when /var/lib cannot hold it and 5 GiB more. It only reads, so that a refusal
+# comes before the first change and leaves the machine as it was.
 build_disk_check() {
-  local unit available blocks block_size
+  local unit available blocks block_size hint='free some space'
   build_disk_size=''
   unit=$(systemd-escape --path --suffix=mount "$build_disk_mount")
   [[ ! -e $build_disk_image ]] || return 0
@@ -873,14 +1029,19 @@ build_disk_check() {
   build_disk_size=$(build_disk_gib "$(df --output=size -B1 /var/lib | tail -n 1)" "$1") || fail 'Cannot read the size of /var/lib.'
   available=$(df --output=avail -B1 /var/lib | tail -n 1)
   [[ $available =~ ^[0-9]+$ ]] || fail 'Cannot read the free space of /var/lib.'
-  # An image an interrupted run allocated is never in use and goes before the new one: its space counts.
+  # An image an interrupted run left is never in use and goes before the new one: its space counts.
   if [[ -f $build_disk_image.new && ! -L $build_disk_image.new ]]; then
     read -r blocks block_size < <(stat -c '%b %B' -- "$build_disk_image.new") && [[ $blocks$block_size =~ ^[0-9]+$ ]] ||
       fail "Cannot read the size of $build_disk_image.new."
     available=$((available + blocks * block_size))
   fi
+  if [[ -z $1 ]] && ((available < (build_disk_size + 5) * 1073741824)); then
+    build_disk_size=$((available / 1073741824 - 5))
+    ((build_disk_size >= 5)) || build_disk_size=5
+  fi
+  if ((build_disk_size > 5)); then hint+=', or pass a smaller --build-disk (5 GiB at least)'; fi
   ((available >= (build_disk_size + 5) * 1073741824)) ||
-    fail "The builds need ${build_disk_size} GiB of their own and 5 GiB to spare on /var/lib: free some space, or pass a smaller --build-disk (5 GiB at least)."
+    fail "The builds need ${build_disk_size} GiB of their own and 5 GiB to spare on /var/lib: $hint."
 }
 # Makes the builds' filesystem once, with the builder stopped, and mounts it: of $1 GiB when given,
 # else of the default size. An existing one is kept, whatever its size, and so is a filesystem the
@@ -900,11 +1061,10 @@ prepare_build_disk() {
   systemctl stop shipkeep-build 2>/dev/null || true
   if [[ -n $build_disk_size ]]; then
     if ! mountpoint -q "$build_disk_mount"; then rm -rf -- "$build_disk_mount/buildkit"; fi
-    # Its blocks are taken on /var/lib now, and stay taken: a discard at formatting, or the
-    # zeroing of inode tables after the first mount, would punch holes in the image, and a build
-    # would then take the server's disk as it writes. The tables are zeroed at formatting instead.
-    if ! fallocate -l "${build_disk_size}G" "$build_disk_image.new" || ! chmod 0600 "$build_disk_image.new" ||
-      ! mkfs.ext4 -q -F -m 0 -E nodiscard,lazy_itable_init=0,lazy_journal_init=0 -L shipkeep-build "$build_disk_image.new"; then
+    # A file without blocks reads as zeros: formatting writes the journal, 64 MiB for 10 GiB and
+    # 512 MiB for 100 GiB, and leaves the inode tables as they are.
+    if ! truncate -s "${build_disk_size}G" "$build_disk_image.new" || ! chmod 0600 "$build_disk_image.new" ||
+      ! mkfs.ext4 -q -F -m 0 -L shipkeep-build "$build_disk_image.new"; then
       rm -f -- "$build_disk_image.new"
       fail 'Cannot make the builds filesystem.'
     fi
@@ -918,6 +1078,11 @@ prepare_build_disk() {
     systemctl enable --now --quiet "$unit"
   fi
   mountpoint -q "$build_disk_mount" || fail "The builds filesystem did not mount; inspect journalctl -u $unit."
+  # Before v0.1.0-beta.15 the image took all of its size at once: what it holds free goes back to the
+  # server's disk. On one that never did, both commands change nothing.
+  if [[ -z $own ]] && ! { mount -o remount,discard "$build_disk_mount" && fstrim "$build_disk_mount"; }; then
+    printf 'The builds filesystem keeps the space it has: this disk does not take it back.\n' >&2
+  fi
   chown shipkeep-build:shipkeep-build "$build_disk_mount"
   chmod 0750 "$build_disk_mount"
   install -d -o shipkeep -g shipkeep -m 0700 "$build_disk_mount/exports"
@@ -944,7 +1109,13 @@ printable() { LC_ALL=C tr -cd '[:print:]\n'; }
 # Asks a yes or no question. Anything but yes is no, and the end of the input stops the run.
 confirm() {
   local answer=''
-  printf '%s [y/N]: ' "$1" >&2
+  if [[ -n $dressed ]]; then
+    still
+    tell "$amber?" "$1"
+    printf '    [y/N]: ' >&2
+  else
+    printf '%s [y/N]: ' "$1" >&2
+  fi
   if ! IFS= read -r answer; then
     printf '\n' >&2
     fail "Stopped. $nothing_done"
@@ -1031,7 +1202,7 @@ check_server() {
       [[ -z $holders ]] || ours "${ids[@]}" || found+=("port $entry")
     done
     began caddy || ! caddy_present || found+=(caddy)
-    message=$( (build_disk_check "$build_disk") 2>&1) || found+=("disk ${message#shipkeep-install: }")
+    message=$( (undressed build_disk_check "$build_disk") 2>&1) || found+=("disk ${message#shipkeep-install: }")
   fi
   if command -v docker >/dev/null; then
     if [[ $reached == docker ]]; then
@@ -1049,29 +1220,29 @@ check_server() {
   fi
   refresh_packages || found+=(packages)
 }
+entry() { if [[ -n $dressed ]]; then tell "$amber$dot" "$@"; else tell '' "  - $1" "${@:2}"; fi; }
 # Says the entry $1 of found: what it is, and what settles it.
 describe() {
-  local kind subject protocol port sockets=-ltnp label
+  local kind subject protocol port sockets=-ltnp label why
   read -r kind subject <<<"$1"
   case $kind in
     port)
       read -r protocol port <<<"$subject"
       label=$port
       [[ $protocol == tcp ]] || { label="$port (UDP)" sockets=-uanp; }
-      printf '  - Port %s is in use.' "$label"
       case $subject in
-        'tcp 7480') printf ' Docker pulls its images through it.' ;;
-        "udp $mesh_port") printf ' The private network between servers needs it.' ;;
-        *) printf ' Visitors reach the applications through it.' ;;
+        'tcp 7480') why='Docker pulls its images through it.' ;;
+        "udp $mesh_port") why='The private network between servers needs it.' ;;
+        *) why='Visitors reach the applications through it.' ;;
       esac
-      printf ' Stop what uses it, or take a server that serves nothing else. To see what it is: sudo ss %s "sport = :%s"\n' "$sockets" "$port"
+      entry "Port $label is in use. $why Stop what uses it, or take a server that serves nothing else. To see what it is:" "sudo ss $sockets \"sport = :$port\""
       ;;
-    caddy) printf '  - Caddy is already installed, and Shipkeep brings its own. Remove it if nothing uses it, or take another server.\n' ;;
-    disk) printf '  - %s\n' "$subject" ;;
-    docker) printf '  - Docker is too old, or does not answer. Shipkeep needs Docker Engine 29 or later (https://docs.docker.com/engine/install/ubuntu/).\n' ;;
-    package) printf '  - The package %s conflicts with the Docker that Shipkeep installs. Remove it if nothing uses it, or take another server.\n' "$subject" ;;
+    caddy) entry 'Caddy is already installed, and Shipkeep brings its own. Remove it if nothing uses it, or take another server.' ;;
+    disk) entry "$subject" ;;
+    docker) entry 'Docker is too old, or does not answer. Shipkeep needs Docker Engine 29 or later (https://docs.docker.com/engine/install/ubuntu/).' ;;
+    package) entry "The package $subject conflicts with the Docker that Shipkeep installs. Remove it if nothing uses it, or take another server." ;;
     packages)
-      printf "  - Ubuntu's package lists cannot be refreshed. This comes from the package sources already on this server:\n"
+      entry "Ubuntu's package lists cannot be refreshed. This comes from the package sources already on this server:"
       { grep '^E:' <<<"$apt_said" || printf '%s\n' "$apt_said"; } | printable | cut -c1-300 | sed -n '1,5s/^/      /p'
       ;;
   esac
@@ -1095,7 +1266,7 @@ free_port() {
     systemctl stop -- "$service" || return 1
   fi
   # Quoted for the shell it is pasted into: a unit's name can hold a backslash.
-  printf 'Stopped. To bring it back: sudo systemctl %s %q\n' "$undo" "$service" >&2
+  tell "$green$tick" 'Stopped. To bring it back:' "sudo systemctl $undo $(printf %q "$service")"
 }
 # Settles the entry $1 of found with the person, or fails when they said no or it has no question.
 settle() {
@@ -1118,24 +1289,31 @@ settle() {
 # terminal, and what is left is checked again. Without a terminal it says the list and stops.
 prepare_server() {
   local entry left
-  printf 'Checking this server first.\n' >&2
+  [[ -n $dressed ]] || printf 'Checking this server first.\n' >&2
   while true; do
+    turn 'Checking this server first'
     check_server
+    still
     ((${#found[@]})) || break
-    printf '\nThis server is not ready:\n' >&2
+    if [[ -n $dressed ]]; then tell "$red$cross" 'This server is not ready' '' "$bold"; else printf '\nThis server is not ready:\n' >&2; fi
     for entry in "${found[@]}"; do describe "$entry" >&2; done
     at_terminal || fail "Fix what is listed above, then run the same command again. $nothing_done"
     printf '\n' >&2
     left=''
     for entry in "${found[@]}"; do settle "$entry" || left=yes; done
     [[ -n $left ]] || continue
-    printf 'Fix the rest from another terminal, then press Enter to check again, or Ctrl+C to stop: ' >&2
+    if [[ -n $dressed ]]; then
+      tell "$amber?" 'Fix the rest from another terminal.'
+      printf '    Then press Enter to check again, or Ctrl+C to stop: ' >&2
+    else
+      printf 'Fix the rest from another terminal, then press Enter to check again, or Ctrl+C to stop: ' >&2
+    fi
     if ! IFS= read -r _; then
       printf '\n' >&2
       fail "Stopped. $nothing_done"
     fi
   done
-  printf 'This server is ready.\n' >&2
+  tell "$green$tick" 'This server is ready.'
 }
 # True when port $2 is among $1, the ports of a ufw rule: Anywhere, or numbers and ranges.
 rule_covers() {
@@ -1179,10 +1357,10 @@ open_web_ports() {
     for port in "${closed[@]}"; do ufw allow "$port/tcp" >/dev/null || fail "ufw did not open port $port. $nothing_done"; done
     # A rule above the new one can still close the port, and it is not ours to change.
     status=$(LC_ALL=C ufw status verbose 2>/dev/null) || return 0
-    for port in $(closed_web_ports "$status"); do printf 'Another rule of ufw still closes port %s. To see it: sudo ufw status numbered\n' "$port" >&2; done
+    for port in $(closed_web_ports "$status"); do tell "$amber$dot" "Another rule of ufw still closes port $port. To see it:" 'sudo ufw status numbered'; done
     return 0
   fi
-  for port in "${closed[@]}"; do printf 'Visitors cannot reach this server yet. To let them in: sudo ufw allow %s/tcp\n' "$port" >&2; done
+  for port in "${closed[@]}"; do tell "$amber$dot" 'Visitors cannot reach this server yet. To let them in:' "sudo ufw allow $port/tcp"; done
 }
 # Reads the join token without showing it. At the terminal a wrong paste is asked again: by then the
 # packages are installed, and a new run would find them in its way.
@@ -1201,7 +1379,7 @@ read_join_token() {
 }
 # Says what lets visitors in from outside the server, which the installer can neither see nor open.
 web_note() {
-  printf "Visitors come in through TCP ports 80 and 443: if your provider has a firewall in front of this server, open both there.\n"
+  note 'Visitors come in through TCP ports 80 and 443: if your provider has a firewall in front of this server, open both there.'
 }
 # Adding a server from the panel (ADR 0043). The command holds no secret: --origin is the panel, and
 # --pairing "<reference>.<digest>", where the reference lets this server ask to join and the digest
@@ -1344,13 +1522,12 @@ pair() {
     read -r control_plane fingerprint amd64 arm64 <"$pairing_dir/pins" || fail "$pairing_dir/pins cannot be read; $another_command"
     check_pins
     [[ $(pins_digest "$control_plane" "$fingerprint" "$amd64" "$arm64") == "${pairing#*.}" ]] || fail "$pairing_dir/pins is not what this command was made with. $another_command"
-    printf 'Going on with the installation of %s.\n' "$joined_name" >&2
+    tell "$green$tick" "Going on with the installation of $joined_name."
     return 0
   fi
   present
-  printf '\nThe code of this server:\n\n    %s\n\nType it in the panel, on the page this command comes from.' "$code" >&2
-  [[ -n $reached ]] || printf ' Nothing is installed before that.' >&2
-  printf '\nWaiting for it. Ctrl+C stops, and the same command goes on from here.\n' >&2
+  show_code
+  turn 'Waiting for the code'
   while [[ $state != confirmed ]]; do
     ((SECONDS - since < 4500)) || fail "Nobody answered in the panel. $another_command $nothing_done"
     sleep 3
@@ -1361,7 +1538,34 @@ pair() {
       expired | over) fail "This command is over: nobody accepted this server within its hour. $another_command $nothing_done" ;;
     esac
   done
-  printf 'Accepted as %s. Installing.\n' "$joined_name" >&2
+  still
+  tell "$green$tick" "Accepted as $joined_name. Installing."
+}
+# Shows code, which the person types in the panel: in a frame at a dressed terminal.
+show_code() {
+  local title='The code of this server' next='Type it in the panel, on the page this command comes from.' before='' line rest blank inner left side
+  [[ -n $reached ]] || before='Nothing is installed before that.'
+  if [[ -z $dressed ]]; then
+    printf '\n%s:\n\n    %s\n\n%s%s\nWaiting for it. Ctrl+C stops, and the same command goes on from here.\n' "$title" "$code" "$next" "${before:+ $before}" >&2
+    return 0
+  fi
+  inner=$((columns < 54 ? columns - 6 : 48))
+  ((inner >= 27)) || inner=27
+  side=$mute$bar$plain left=$(((inner - ${#code} - 4) / 2))
+  # Never cut once drawn: without the locale of the terminal, bash would cut inside a character.
+  printf -v line '%*s' "$inner" ''
+  printf -v rest '%*s' "$((inner - ${#title} - 3))" ''
+  blank="  $side$line$side" line=${line// /$edge} rest=${rest// /$edge}
+  {
+    printf '\n  %s%s%s%s %s %s%s%s%s\n' "$mute" "${corners[0]}" "$edge" "$plain" "$title" "$mute" "$rest" "${corners[1]}" "$plain"
+    # White on black as a button of the panel is, in the terminal's own colors.
+    printf '%s\n  %s%*s%s  %s  %s%*s%s\n%s\n' "$blank" "$side" "$left" '' "$pill" "$code" "$plain" "$((inner - ${#code} - 4 - left))" '' "$side" "$blank"
+    printf '  %s%s%s%s%s\n\n' "$mute" "${corners[2]}" "$line" "${corners[3]}" "$plain"
+  } >&2
+  tell ' ' "$next"
+  [[ -z $before ]] || tell ' ' "$before" '' "$mute"
+  tell ' ' 'Ctrl+C stops, and the same command goes on from here.' '' "$mute"
+  printf '\n' >&2
 }
 # Tells the panel the step this run is at, or that it stops there when $1 is true. Only a panel that
 # no longer expects this server is worth stopping for: status says so.
@@ -1370,23 +1574,46 @@ report() { panel progress <<<"{\"secret\":\"$secret\",\"step\":\"$reached\",\"st
 # installation without a pairing goes through every step.
 enter() {
   [[ -n $pairing ]] || return 0
-  ! finished "$1" || return 1
+  if finished "$1"; then
+    [[ -z $dressed ]] || tell "$green$tick" "$(step_title "$1")"
+    return 1
+  fi
   again=''
   [[ $reached != "$1" ]] || again=yes
   keep step "$1" || fail "Cannot write to $pairing_dir."
   reached=$1 installing=yes
   report false
   if [[ $status == 409 ]]; then
-    installing=''
+    installing='' logged=''
+    end_step "$green$tick"
     fail "The panel no longer expects this server: it was refused there, or its hour is over. $another_command It goes on from here."
   fi
+  begin_step "$(step_title "$1")"
 }
-# Runs when the installation stops before its end: the panel says where, and so does the terminal.
+# Prints the name of the step $1, as the panel shows it (apps/web/src/app/fleet/server-pairing-view.ts).
+step_title() {
+  case $1 in
+    docker) printf 'Docker' ;;
+    caddy) printf 'Caddy, which serves your sites over HTTPS' ;;
+    builds) printf 'The tools that build your applications' ;;
+    *) printf 'The agent connects' ;;
+  esac
+}
+# Says at the terminal where the installation stopped.
 stopped() {
   local name
-  report true || true
   case $reached in docker) name=Docker ;; caddy) name=Caddy ;; builds) name='the builder' ;; *) name='the agent' ;; esac
-  printf '\nStopped at %s. Once the cause above is settled, run the same command again: it goes on from here, without another confirmation for an hour after the first one.\n' "$name" >&2
+  printf '\n' >&"$screen"
+  tell "$amber$dot" "Stopped at $name. Once the cause above is settled, run the same command again: it goes on from here, without another confirmation for an hour after the first one."
+}
+# Ends a run whose status is $1: what turns stops, and a stop says where and why. Ctrl+C needs no why.
+# The panel is told first: the terminal may be gone, with the connection. What cannot be written there
+# changes neither the rest nor the status of the run.
+wind_up() {
+  [[ -z $installing ]] || report true || true
+  still || true
+  (($1 == 0 || $1 == 130)) || say_failure || true
+  [[ -z $installing ]] || stopped || true
 }
 # Exchanges the secret of this server for a join token, in token. Fails when the agent joined already.
 exchange_secret() {
@@ -1437,7 +1664,16 @@ joined() {
     sleep 1
   done
   rm -rf -- "$pairing_dir"
-  printf '%s joined. Go back to the panel to deploy your first application.\n' "$joined_name"
+  if [[ -n $dressed ]]; then
+    still
+    end_step "$green$tick"
+    printf '\n' >&"$screen"
+    tell "$green$tick" "$joined_name joined." '' "$bold"
+    tell ' ' 'Go back to the panel to deploy your first application.'
+    printf '\n' >&"$screen"
+  else
+    printf '%s joined. Go back to the panel to deploy your first application.\n' "$joined_name"
+  fi
   web_note
   mesh_note
   exit 0
@@ -1509,6 +1745,10 @@ if [[ -n $build_disk ]]; then build_disk_gib 0 "$build_disk" >/dev/null || fail 
 [[ $ID == ubuntu && $VERSION_ID == 24.04 ]] || fail 'This installer supports Ubuntu 24.04.'
 case $(uname -m) in x86_64 | aarch64) ;; *) fail 'Unsupported architecture.' ;; esac
 digest=$(agent_digest)
+if [[ -n $pairing ]]; then
+  dress
+  draw_mark
+fi
 if [[ -n $migrate ]]; then
   # Only a server this installer set up for applications, from 0.1.0-alpha.1 on, and nothing else:
   # every check runs before the first change, and anything unexpected is left for the operator.
@@ -1555,7 +1795,7 @@ if [[ -n $migrate ]]; then
   for path in /usr/local/libexec/shipkeep-egress /etc/shipkeep-egress.nft /etc/shipkeep-nftables.nft /etc/shipkeep-nftables-stop.nft /etc/systemd/system/shipkeep.slice /etc/systemd/system/shipkeep-egress.service /etc/systemd/system/docker.service.d/shipkeep-egress.conf /etc/systemd/system/nftables.service.d/shipkeep-egress.conf /etc/shipkeep-build/buildkitd.toml /usr/local/libexec/shipkeep-build/buildkitd /usr/local/libexec/shipkeep-build/buildkit-runc /etc/systemd/system/shipkeep-build.service /etc/systemd/system/shipkeep-build.slice "$caddy_sysctl_file"; do
     [[ ! -L $path && (! -e $path || -f $path) ]] || fail "$path is not a regular file; reconcile it manually."
   done
-  # The builds' filesystem of an earlier migration or installation (#548) is kept as it is.
+  # The builds' filesystem of an earlier migration or installation (#548) is kept, whatever its size.
   for path in "$build_disk_image" "/etc/systemd/system/$(systemd-escape --path --suffix=mount "$build_disk_mount")"; do
     [[ ! -L $path && (! -e $path || -f $path) ]] || fail "$path is not a regular file; reconcile it manually."
   done
@@ -1684,14 +1924,16 @@ if [[ -z $control_plane_only ]]; then
 fi
 work=$(mktemp -d /var/lib/shipkeep-install.XXXXXX)
 cleanup() {
+  local ended=$?
   rm -rf -- "$work"
-  [[ -z $installing ]] || stopped
+  wind_up "$ended"
 }
 trap cleanup EXIT
 if [[ -n $pairing ]]; then
   pair
   digest=$(agent_digest)
   [[ -z $reached ]] || installing=yes
+  open_log
 fi
 # Never consume the token until package installation and validation have succeeded.
 export DEBIAN_FRONTEND=noninteractive
@@ -1792,7 +2034,7 @@ elif [[ -n $pairing ]]; then
   systemctl enable --now shipkeep-caddy
   systemctl enable shipkeep-agent
   systemctl restart --no-block shipkeep-agent
-  printf 'Waiting for the agent to join.\n' >&2
+  [[ -n $dressed ]] || printf 'Waiting for the agent to join.\n' >&2
   wait_for_join
   joined
 else

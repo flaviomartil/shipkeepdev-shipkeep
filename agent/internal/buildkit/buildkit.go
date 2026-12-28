@@ -157,6 +157,29 @@ func (c Client) Build(ctx context.Context, request Request, line func(string)) (
 	return digest, nil
 }
 
+// Prune removes everything the daemon keeps between builds: layers, sources and cache mounts, and
+// first what a cut build left in WorkDir. Between two builds only: it would take the files of one
+// that runs.
+func (c Client) Prune(ctx context.Context) error {
+	if c.WorkDir != "" {
+		if err := emptyDir(c.WorkDir); err != nil {
+			return fmt.Errorf("clear the build directory: %w", err)
+		}
+	}
+	daemon, err := client.New(ctx, c.Address)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	defer daemon.Close() //nolint:errcheck // nothing to do about a failed close
+	if err := daemon.Prune(ctx, nil, client.PruneAll); err != nil {
+		if status.Code(errors.Unwrap(err)) == codes.Unavailable || status.Code(err) == codes.Unavailable {
+			return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		return fmt.Errorf("prune: %w", err)
+	}
+	return nil
+}
+
 // solve runs one solve, its progress printed as lines. BuildKit closes progress when it ends.
 func solve(output *printer, run func(chan *client.SolveStatus) (*client.SolveResponse, error)) (*client.SolveResponse, error) {
 	progress := make(chan *client.SolveStatus)
