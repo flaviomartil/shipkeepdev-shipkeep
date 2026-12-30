@@ -95,11 +95,13 @@ export class PaletteIndex {
 
   private async members(organizationId: string): Promise<Member[]> {
     const all: Member[] = [];
+    const seen = new Set<string>();
     let cursor: string | undefined;
     for (let page = 0; page < MEMBER_PAGES; page++) {
       const { items, nextCursor } = await this.access.members(organizationId, cursor);
       all.push(...items);
-      if (!nextCursor) break;
+      if (!nextCursor || seen.has(nextCursor)) break;
+      seen.add(nextCursor);
       cursor = nextCursor;
     }
     return all;

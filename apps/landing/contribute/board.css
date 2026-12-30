@@ -1,0 +1,535 @@
+/* What only the contribution pages have. Everything else, from the header to the sea, is site.css:
+   its colours, its frame, its headings and its cards. In the light theme the page inverts itself. */
+.skip {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 70;
+  padding: 10px 16px;
+  border-radius: 99px;
+  background: #f2f2f3;
+  color: #000;
+}
+.skip:focus {
+  top: 12px;
+}
+.hero .btn-o,
+.after .btn-o {
+  align-self: center;
+  padding: 14px 22px;
+  font-size: 15px;
+}
+.hero .btn-o {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(0, 0, 0, 0.45);
+}
+.hero .btn-o:hover {
+  border-color: #f2f2f3;
+}
+/* The numbers under the ship: each leads to what it counts. */
+.rail a.step {
+  color: #f2f2f3;
+}
+.rail a.step:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.rail a.step .v {
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.steps > a.step {
+  align-content: center;
+  background: #f2f2f3;
+  color: #0a0a0b;
+}
+.steps > a.step:hover {
+  background: #fff;
+}
+
+/* The list of issues, and the one of merged pull requests. */
+.board {
+  border: 1px solid #232326;
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px 14px 22px;
+  border-bottom: 1px solid #232326;
+}
+.find label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: #8e8e94;
+}
+.find label:focus-within {
+  color: #f2f2f3;
+}
+.find svg {
+  flex: none;
+}
+.find input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #f2f2f3;
+  font: inherit;
+  font-size: 15.5px;
+}
+.find input::placeholder {
+  color: #8e8e94;
+  opacity: 1;
+}
+.find input::-webkit-search-cancel-button {
+  display: none;
+}
+.board:has(input:focus-visible) {
+  border-color: #8e8e94;
+}
+.seg {
+  display: flex;
+  flex: none;
+  border: 1px solid #2a2a2e;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.seg button {
+  padding: 9px 15px;
+  border: 0;
+  background: none;
+  color: #a6a6ac;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.seg button:hover {
+  color: #fff;
+}
+.seg button[aria-pressed='true'] {
+  background: #f2f2f3;
+  color: #000;
+}
+.seg button:focus-visible {
+  outline-offset: -4px;
+  border-radius: 99px;
+}
+.seg button[aria-pressed='true']:focus-visible {
+  outline-color: #000;
+}
+.areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 22px;
+  border-bottom: 1px solid #232326;
+}
+.areas button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 11px;
+  border: 1px dashed #3a3a3e;
+  border-radius: 6px;
+  background: none;
+  color: #a6a6ac;
+  font-size: 13px;
+  cursor: pointer;
+}
+.areas button span {
+  color: #8e8e94;
+  font-size: 11.5px;
+}
+.areas button:hover {
+  border-color: #8e8e94;
+  color: #f2f2f3;
+}
+.areas button[aria-pressed='true'] {
+  border: 1px solid #f2f2f3;
+  background: #141415;
+  color: #f2f2f3;
+}
+.rows li + li {
+  border-top: 1px solid #1c1c1f;
+}
+.row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) 118px 138px 18px;
+  align-items: center;
+  gap: 18px;
+  padding: 17px 22px 17px 19px;
+  border-left: 3px solid transparent;
+  transition: background 250ms;
+}
+.row:hover {
+  border-left-color: #f2f2f3;
+  background: #101011;
+}
+.row:focus-visible {
+  outline-offset: -3px;
+}
+.row .id {
+  color: #8e8e94;
+  font-size: 12.5px;
+}
+.row strong {
+  color: #d6d6da;
+  font-size: 15.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.row:hover strong {
+  color: #fff;
+}
+.row .area,
+.row .level {
+  overflow: hidden;
+  color: #8e8e94;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row .level.first {
+  justify-self: start;
+  padding: 4px 10px;
+  border: 1px dashed #5a5a60;
+  border-radius: 6px;
+  color: #d6d6da;
+}
+.row .level.help {
+  padding-left: 11px;
+}
+.row .ti {
+  color: #5a5a60;
+  font-size: 17px;
+}
+.row:hover .ti {
+  color: #f2f2f3;
+}
+.rows .wait {
+  padding: 40px 22px;
+  color: #8e8e94;
+  font-size: 15px;
+  text-align: center;
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 65px;
+  padding: 12px 16px 12px 22px;
+  border-top: 1px solid #232326;
+}
+.foot p {
+  flex: 1;
+  color: #8e8e94;
+  font-size: 12.5px;
+}
+.foot .btn-o {
+  align-self: center;
+  background: none;
+  color: #f2f2f3;
+  cursor: pointer;
+}
+.mid .note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  color: #8e8e94;
+  font-size: 13px;
+}
+.note a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #d6d6da;
+}
+.note a:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The first pull request: three steps, and beside them what is typed. */
+.start ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.start .layer {
+  flex: 1;
+  align-content: center;
+  padding-block: 26px;
+}
+.start .layer:hover {
+  border-left-color: #f2f2f3;
+  background: #101011;
+}
+.start .no {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border: 1px dashed #5a5a60;
+  border-radius: 8px;
+  place-items: center;
+  font-size: 12.5px;
+}
+.start .n {
+  color: #f2f2f3;
+  font-size: 17px;
+}
+.start .d {
+  margin-top: 6px;
+  color: #a6a6ac;
+  font-size: 14.5px;
+}
+.start code {
+  color: #f2f2f3;
+  font:
+    0.93em 'Geist Mono',
+    ui-monospace,
+    monospace;
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 26px;
+  min-width: 0;
+  padding: 34px clamp(20px, 2.8vw, 36px);
+  border-left: 1px solid #232326;
+  background: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.2px) 0 0/14px 14px;
+  font-size: 13px;
+  line-height: 1.9;
+}
+.sheet p {
+  transition: opacity 250ms;
+}
+.sheet span {
+  display: block;
+  color: #8e8e94;
+}
+.sheet b {
+  display: block;
+  padding-left: 18px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  text-indent: -18px;
+}
+.sheet b::before {
+  content: '$ ';
+  color: #76767c;
+}
+/* A step pointed at keeps its own commands lit. */
+.start:has(.layer:nth-child(1):hover) .sheet p:not(:nth-child(1)),
+.start:has(.layer:nth-child(2):hover) .sheet p:not(:nth-child(2)),
+.start:has(.layer:nth-child(3):hover) .sheet p:not(:nth-child(3)) {
+  opacity: 0.35;
+}
+.after {
+  margin-top: 34px;
+}
+/* What follows a box is not glued to the line of the next section. */
+.mid > .sec {
+  padding-bottom: 40px;
+}
+
+/* The crew: a steel container a person, as on the deck of the ship, and a free place for the next. */
+.hold {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.hold .steel {
+  --paint: 58 58 60;
+  min-height: 148px;
+  color: #f2f2f3;
+}
+.hold .steel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0.18;
+  transition: opacity 250ms;
+}
+.hold .steel:hover::before {
+  opacity: 0;
+}
+.hold .steel a {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 26px 34px 30px;
+}
+.face {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #141415;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+  place-items: center;
+  font-size: 13px;
+}
+.face img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  filter: grayscale(1);
+}
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.who strong {
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who .mono {
+  color: #d6d6da;
+  font-size: 12px;
+}
+.slot a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  min-height: 148px;
+  border: 1px dashed #5a5a60;
+  background: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.2px) 0 0/14px 14px;
+  font-size: 17px;
+}
+.slot a:hover {
+  border: 1px solid #f2f2f3;
+}
+.slot .mono {
+  color: #a6a6ac;
+  font-size: 12px;
+}
+/* The free place takes what is left of its line. */
+.slot:nth-child(3n + 1) {
+  grid-column: span 3;
+}
+.slot:nth-child(3n + 2) {
+  grid-column: span 2;
+}
+
+@media (max-width: 1000px) {
+  .row {
+    grid-template-columns: 62px minmax(0, 1fr) 100px 126px 18px;
+    gap: 12px;
+  }
+  .hold {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .slot:nth-child(n) {
+    grid-column: auto;
+  }
+  .slot:nth-child(odd) {
+    grid-column: span 2;
+  }
+  .hold .steel a {
+    padding-inline: 32px 26px;
+  }
+}
+@media (max-width: 760px) {
+  .wide {
+    display: none;
+  }
+  .rail a.step .v {
+    font-size: 22px;
+  }
+  .hero .btn-o,
+  .after .btn-o {
+    padding: 11px 18px;
+    font-size: 14px;
+  }
+  .find {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px 16px 14px;
+  }
+  .find label {
+    flex: none;
+  }
+  .seg button {
+    flex: 1 1 auto;
+    padding: 11px 8px;
+  }
+  .areas {
+    padding: 14px 16px;
+  }
+  .areas button {
+    padding: 9px 12px;
+  }
+  /* The number and the details in one line, the title under it. */
+  .row {
+    grid-template-columns: auto auto 1fr 18px;
+    gap: 8px 14px;
+    padding: 16px 16px 16px 13px;
+  }
+  .row strong {
+    grid-area: 2 / 1 / auto / 4;
+  }
+  .row .ti {
+    grid-area: 1 / 4 / span 2;
+  }
+  .row .level.first {
+    padding: 2px 8px;
+  }
+  .row .level.help {
+    padding-left: 0;
+  }
+  .foot {
+    padding-inline: 16px;
+  }
+  .start .layer {
+    padding: 20px 18px;
+  }
+  .sheet {
+    padding: 26px 18px;
+    border-top: 1px solid #232326;
+    border-left: 0;
+  }
+  .hold {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .slot:nth-child(n) {
+    grid-column: auto;
+  }
+  .hold .steel,
+  .slot a {
+    min-height: 96px;
+  }
+  .hold .steel a {
+    padding-block: 20px 23px;
+  }
+}

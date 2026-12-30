@@ -39,3 +39,15 @@ cp -r apps/landing /tmp/landing && cd /tmp/landing
 vercel link --project shipkeep
 vercel deploy --prod
 ```
+
+## Contribution pages
+
+`/contribute` and `/fr/contribute` are pages of this site: they load `site.css`, `site.js` and `grain.js`, and carry the landing's own header, hero, framed sections and footer. When the header or the footer changes on the landing, change it there too: their links to the sections of the landing start with `/#` (`/fr#`), and the language switch goes from one contribution page to the other. `contribute/board.css` holds only what these pages add, and `contribute/board.js` fills them. `site.js` stops after the header on a page without the deployment steps.
+
+- **The numbers under the ship** lead to what they count.
+- **Issues:** the ones nobody has taken, eight at a time, with buttons to filter them and never a native list.
+- **The crew:** a steel container for each person whose pull request was merged in the last 31 days, marked with the numbers of those pull requests, and a free place for the next. The page shows eleven, and says how many more there are.
+
+`api/community.mjs` is a Vercel Node function, deployed with the folder: no package, token or environment setting. It reads GitHub's public search, on demand, and keeps the answer five minutes in the process and at the CDN. An incomplete search is refused, and a list cut at 100 results is counted with a `+`. An issue is listed when it is open, labelled `good first issue` or `help wanted`, and has no comment, assignee, linked pull request or blocking label; its area comes from its labels and the files it names. Bots and the maintainer are not in the crew. Pictures of people come through the function, for those the page shows only, so the browser still asks this site alone. When GitHub does not answer, the last list serves for fifteen minutes, then the page says so and keeps its guide and its links.
+
+`node --test tools/landing/community.test.mjs` checks the function.

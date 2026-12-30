@@ -6,6 +6,7 @@ import {
   exposition,
   type Measures,
   nodeQueries,
+  type Range,
   samples,
   validMeasures,
 } from './metrics';
@@ -205,6 +206,34 @@ describe('queries', () => {
     });
     expect(() => organizationTotals(ORG, ['.*'], '7d')).toThrow();
   });
+
+  it.each<{
+    range: Range;
+    rateWindowSeconds: number;
+    periodSeconds: number;
+  }>([
+    { range: '1h', rateWindowSeconds: 120, periodSeconds: 3600 },
+    { range: '24h', rateWindowSeconds: 300, periodSeconds: 86400 },
+    { range: '7d', rateWindowSeconds: 1800, periodSeconds: 604800 },
+    { range: '30d', rateWindowSeconds: 10800, periodSeconds: 2592000 },
+  ])(
+    'uses the short rate window for charts and the full period for totals over $range',
+    ({ range, rateWindowSeconds, periodSeconds }) => {
+      const where = `{organization_id="${ORG}",environment_id=~"${ENV}"}`;
+      const rateWindow = `${String(rateWindowSeconds)}s`;
+      const fullPeriod = `${String(periodSeconds)}s`;
+
+      expect(organizationQueries(ORG, [ENV], range)).toEqual({
+        requests: `sum by (status) (rate(shipkeep_route_responses_total${where}[${rateWindow}]))`,
+        duration: `sum(rate(shipkeep_route_duration_seconds_total${where}[${rateWindow}])) / sum(rate(shipkeep_route_responses_total${where}[${rateWindow}]))`,
+      });
+
+      expect(organizationTotals(ORG, [ENV], range)).toEqual({
+        requests: `sum(increase(shipkeep_route_responses_total${where}[${fullPeriod}]))`,
+        seconds: `sum(increase(shipkeep_route_duration_seconds_total${where}[${fullPeriod}]))`,
+      });
+    },
+  );
 
   it('refuse to build a query from anything but an identifier', () => {
     expect(() => applicationQueries(ORG, 'x"} or vector(1) #', '1h')).toThrow();
